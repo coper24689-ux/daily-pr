@@ -39,18 +39,39 @@ const User = mongoose.model("User", userSchema);
 const Report = mongoose.model("Report", reportSchema);
 
 /* ---------- Product catalogue ---------- */
-const PRODUCTS = [
+
+ const PRODUCTS = [
   "City Paver 50 mm (Gray)", "City Paver 50 mm (Gray) (7000 PSI)", "City Paver 50 mm (Top Red)", "City Paver 50 mm (Top Black)",
-  "City Paver 60 mm (Gray 3000 PSI)", "City Paver 60 mm (Gray 5000 PSI)", "City Paver 60 mm (Top Red) 5000 PSI", "City Paver 60 mm (Top Orange)",
+  "City Paver 60 mm (Gray 3000 PSI)", "City Paver 60 mm (Gray 5000 PSI)","City Paver 60 mm (Red 5000 PSI)","City Paver 60 mm (Top Black 5000 PSI)", "City Paver 60 mm (Top Red 5000 PSI)","City Paver 60 mm (Top Red) 5000 PSI", "City Paver 60 mm (Top Orange)",
   "City 60 mm Yellow (5000 PSI)", "City Paver 60 mm Black (7000 PSI)", "City Paver 80 mm (Gray) (5000 PSI)", "City Paver 80 mm (Top Red) SPC",
   "City 80 mm Black 7000 PSI", "Uni Paver 60 mm (Gray)", "Uni Paver 60 mm (5000 PSI) Gray", "Uni Paver 60 mm Top Red",
   "Uni Paver 80 mm (Gray)", "Uni Paver 80 mm (Top Red)", "Uni Paver 80 mm (Top Black)", "Sq Tile 8x8 50 mm (Gray)", "Sq Tile 8x8 50 mm (Red)",
   "Sq Tile 8x8 60 mm (Gray)", "Quadra Paver", "Quadro Paver 60 mm (Gray)", "Quadro Paver 60 mm (Top Red)", "I-Section 60 mm Gray",
   "I-Section 60 mm Top Red", "Cobal 60 mm Grey", "Cobal 60 mm Red", 'Curbstone 14" (B-Pair)', 'Curbstone 18" (B-Pair)',
   "Solid Block 6x8x12", "Solid Block 4x8x12", "B-Pair Solid Block", "K-2", "Hallow Block", "Hallow Block 4X8X16",
-  "Eco Brick - Red - Hole", "Eco Brick - Grey - Hole", "Eco Brick - Inter Lock", "Eco Brick SC - Grey", "Eco Brick - 3 Hole"
+  "Eco Brick - Red - Hole", "Eco Brick - Grey - Hole", "Eco Brick - Inter Lock", "Eco Brick SC - Grey", "Eco Brick - 3 Hole",
+  
+  // --- ADDED FROM PDF CIRCLES ---
+  "City Paver 60 mm (Red) 5000 PSI N",
+  "City Paver 60 mm (Top Black) 5000 PSI",
+  "City Paver 60 mm (Top Red) 7000 PSI",
+  "City Paver 60 mm (Grey) 7000",
+  "City Paver 80 mm (Top red) 5000 PSI",
+  "City Paver 80 mm (Top Black) 5000 PSI",
+  "City Paver 80 mm (Full Red) Block Factory",
+  "City Paver 80 mm (Gray) SPC",
+  "City Paver 80 mm (Yellow) 7000 PSI",
+  "Uni Paver 60 mm (TOP Black) 7000 PSI",
+  "Uni Paver 80 mm (Red)(Block Factory)",
+  "Uni Paver 80 mm (Top Black) 5000 PSI",
+  "Uni Paver 80 mm (7000) (Gray)",
+  "Sq Tile 8\" x 8\" 60 mm (Top Red)",
+  "Sq Tile 8\" x 8\" 60 mm (Gray) Block Factory",
+  "Quadro Paver 60 mm (Top BLACK) 5000 PSI",
+  "Cobal 60mm Yellow (5000 PSI)",
+  "Cobal 60mm Black (5000 PSI)",
 ];
-
+  
 /* ---------- Helpers ---------- */
 const tokenFor = (user) =>
   jwt.sign(
