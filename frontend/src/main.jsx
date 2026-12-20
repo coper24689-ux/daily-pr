@@ -7,14 +7,28 @@ import "./styles.css";
 
 const API = (import.meta.env.VITE_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 const http = axios.create({ baseURL: API });
+
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const blank = (product) => ({ product, opening: 0, production: 0, returns: 0, dispatch: 0 });
+
+const blank = (product) => ({
+  product,
+  opening: 0,
+  production: 0,
+  returns: 0,
+  dispatch: 0,
+});
+
 const closing = (r) =>
-  Number(r.opening || 0) + Number(r.production || 0) - Number(r.returns || 0) - Number(r.dispatch || 0);
+  Number(r.opening || 0) +
+  Number(r.production || 0) +
+  Number(r.returns || 0) -
+  Number(r.dispatch || 0);
+
 const fmt = (n) => Number(n || 0).toLocaleString();
+
 const category = (p) =>
   p.startsWith("City ") ? "CITY PAVER"
   : p.startsWith("Uni ") ? "UNI PAVER"
@@ -22,6 +36,7 @@ const category = (p) =>
   : /^(Quadra|Quadro)/.test(p) ? "QUADRO PAVER"
   : /^(I-Section|Cobal)/.test(p) ? "I SECTION"
   : "BLOCKS & OTHERS";
+
 const sum = (rows) =>
   rows.reduce(
     (a, r) => ({
@@ -37,16 +52,20 @@ const sum = (rows) =>
 function pdfReport(date, report, all = false) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const reports = all ? report : [report];
+
   reports.forEach((r, i) => {
     if (i) doc.addPage();
+
     doc.setFontSize(18);
     doc.setTextColor(31, 58, 104);
     doc.text("Daily Production Report (DPR)", 14, 15);
+
     doc.setFontSize(10);
     doc.setTextColor(70, 85, 105);
     doc.text("Report date: " + r.date, 14, 22);
     doc.text("Created by: " + (r.owner?.username || r.ownerName || "Unknown"), 14, 28);
     doc.text("Status: " + r.status, 14, 34);
+
     const rows = (r.rows || []).map((x) => [
       x.product,
       fmt(x.opening),
@@ -55,8 +74,17 @@ function pdfReport(date, report, all = false) {
       fmt(x.dispatch),
       fmt(closing(x)),
     ]);
+
     const t = sum(r.rows || []);
-    rows.push(["GRAND TOTAL", fmt(t.opening), fmt(t.production), fmt(t.returns), fmt(t.dispatch), fmt(t.closing)]);
+    rows.push([
+      "GRAND TOTAL",
+      fmt(t.opening),
+      fmt(t.production),
+      fmt(t.returns),
+      fmt(t.dispatch),
+      fmt(t.closing),
+    ]);
+
     autoTable(doc, {
       startY: 40,
       head: [["Product", "Opening", "Production", "Returns", "Dispatch", "Closing"]],
@@ -68,6 +96,7 @@ function pdfReport(date, report, all = false) {
       margin: { left: 10, right: 10 },
     });
   });
+
   doc.save(all ? "DPR-All-Saved-Dates.pdf" : `DPR-${date}.pdf`);
 }
 
@@ -93,36 +122,66 @@ function ConfirmModal({ open, title, message, confirmLabel = "Confirm", danger, 
       <p>{message}</p>
       <div className="actions">
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className={danger ? "danger" : "primary"} onClick={onConfirm}>{confirmLabel}</button>
+        <button className={danger ? "danger" : "primary"} onClick={onConfirm}>
+          {confirmLabel}
+        </button>
       </div>
     </Modal>
   );
 }
 
 function EditRowModal({ open, row, onSave, onClose }) {
-  const [values, setValues] = useState({ opening: 0, production: 0, returns: 0, dispatch: 0 });
+  const [values, setValues] = useState({
+    opening: 0,
+    production: 0,
+    returns: 0,
+    dispatch: 0,
+  });
+
   useEffect(() => {
-    if (row) setValues({
-      opening: row.opening, production: row.production, returns: row.returns, dispatch: row.dispatch,
-    });
+    if (row) {
+      setValues({
+        opening: row.opening,
+        production: row.production,
+        returns: row.returns,
+        dispatch: row.dispatch,
+      });
+    }
   }, [row]);
+
   if (!open || !row) return null;
+
   const set = (k, v) => setValues((s) => ({ ...s, [k]: v }));
+
   return (
     <Modal open={open} title={`Correct: ${row.product}`} onClose={onClose}>
       <div className="grid">
-        {[["opening", "Opening stock"], ["production", "Production"], ["returns", "Returns"], ["dispatch", "Dispatch"]].map(([k, l]) => (
+        {[
+          ["opening", "Opening stock"],
+          ["production", "Production"],
+          ["returns", "Returns"],
+          ["dispatch", "Dispatch"],
+        ].map(([k, l]) => (
           <div className="field" key={k}>
             <label>{l}</label>
-            <input type="number" min="0" step="1" value={values[k]}
-              onChange={(e) => set(k, e.target.value)} />
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={values[k]}
+              onChange={(e) => set(k, e.target.value)}
+            />
           </div>
         ))}
       </div>
-      <p className="muted small">Closing will be recomputed automatically: Opening + Production − Returns − Dispatch.</p>
+      <p className="muted small">
+        Closing will be recomputed automatically: Opening + Production + Returns − Dispatch.
+      </p>
       <div className="actions">
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={() => onSave(values)}>Save corrections</button>
+        <button className="primary" onClick={() => onSave(values)}>
+          Save corrections
+        </button>
       </div>
     </Modal>
   );
@@ -138,13 +197,19 @@ function App() {
   const [rows, setRows] = useState([]);
   const [reports, setReports] = useState([]);
   const [users, setUsers] = useState([]);
-  const [form, setForm] = useState({ product: "", opening: 0, production: 0, returns: 0, dispatch: 0 });
+  const [form, setForm] = useState({
+    product: "",
+    opening: 0,
+    production: 0,
+    returns: 0,
+    dispatch: 0,
+  });
   const [viewedOwnerId, setViewedOwnerId] = useState("");
   const [newUser, setNewUser] = useState({ username: "", password: "", role: "user" });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  /* Modal state */
   const [editRowIdx, setEditRowIdx] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
 
@@ -153,15 +218,21 @@ function App() {
   useEffect(() => {
     http.defaults.headers.common.Authorization = token ? `Bearer ${token}` : "";
     if (token) boot();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   async function boot() {
     try {
       const me = await http.get("/auth/me");
       setUser(me.data.user);
-      const [p, r] = await Promise.all([http.get("/products"), http.get("/reports")]);
+
+      const [p, r] = await Promise.all([
+        http.get("/products"),
+        http.get("/reports"),
+      ]);
       setProducts(p.data);
       setReports(r.data);
+
       if (me.data.user.role === "admin") {
         const u = await http.get("/users");
         setUsers(u.data);
@@ -186,13 +257,19 @@ function App() {
       flash("Signed in successfully.");
     } catch (e) {
       flash(e.response?.data?.error || "Unable to sign in.", "error");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   function doLogout() {
     localStorage.removeItem("dpr_token");
     delete http.defaults.headers.common.Authorization;
-    setToken(""); setUser(null); setRows([]); setReports([]); setUsers([]);
+    setToken("");
+    setUser(null);
+    setRows([]);
+    setReports([]);
+    setUsers([]);
     setViewedOwnerId("");
   }
 
@@ -200,10 +277,12 @@ function App() {
     try {
       const r = await http.get("/reports");
       setReports(r.data);
+
       if (admin) {
         const u = await http.get("/users");
         setUsers(u.data);
       }
+
       await loadDate(date, admin ? viewedOwnerId : undefined);
       flash("Report refreshed.");
     } catch (e) {
@@ -214,28 +293,109 @@ function App() {
   async function loadDate(d, ownerId) {
     if (!d) return;
     setDate(d);
+
     let targetOwnerId;
     if (admin) {
-      // If ownerId explicitly passed (including empty string), honour it.
-      // If undefined, fall back to currently viewed owner.
       targetOwnerId = ownerId !== undefined ? ownerId : viewedOwnerId;
       setViewedOwnerId(String(targetOwnerId || ""));
     }
+
+    setLoading(true);
+
     try {
       let url;
       if (admin && targetOwnerId) {
         url = `/reports/${d}?owner=${encodeURIComponent(targetOwnerId)}`;
-      } else if (admin) {
-        // Admin, no owner selected → load admin's own report
-        url = `/reports/${d}`;
       } else {
         url = `/reports/${d}`;
       }
-      const r = await http.get(url);
-      const saved = r.data;
-      setRows(products.map((p) => saved?.rows?.find((x) => x.product === p) || blank(p)));
+
+      // A missing report is expected for a new date. The API returns HTTP 404
+      // in that case, so treat only that response as "not saved yet" and
+      // continue to load the carried-forward opening stock below.
+      let saved = null;
+      try {
+        const reportResponse = await http.get(url);
+        saved = reportResponse.data;
+      } catch (error) {
+        if (error.response?.status !== 404) {
+          throw error;
+        }
+      }
+
+      if (saved) {
+        const nextRows = products.map(
+          (product) =>
+            saved.rows?.find((row) => row.product === product) ||
+            blank(product)
+        );
+        setRows(nextRows);
+
+        const selectedProduct = form.product || products[0];
+        const selectedRow = nextRows.find((r) => r.product === selectedProduct);
+        if (selectedRow) {
+          setForm((current) => ({
+            ...current,
+            product: selectedProduct,
+            opening: Number(selectedRow.opening || 0),
+            production: Number(selectedRow.production || 0),
+            returns: Number(selectedRow.returns || 0),
+            dispatch: Number(selectedRow.dispatch || 0),
+          }));
+        }
+        return;
+      }
+
+      const stockUrl =
+        admin && targetOwnerId
+          ? `/reports/${d}/opening-stock?owner=${encodeURIComponent(targetOwnerId)}`
+          : `/reports/${d}/opening-stock`;
+
+      const stockResponse = await http.get(stockUrl);
+
+      const stockRows = Array.isArray(stockResponse.data)
+        ? stockResponse.data
+        : stockResponse.data?.rows || [];
+
+      const openingByProduct = new Map(
+        stockRows.map((row) => [
+          row.product,
+          Number(row.opening ?? row.closing ?? 0),
+        ])
+      );
+
+      const nextRows = products.map((product) => ({
+        ...blank(product),
+        opening: openingByProduct.get(product) ?? 0,
+      }));
+      setRows(nextRows);
+
+      const selectedProduct = form.product || products[0];
+      const selectedRow = nextRows.find((r) => r.product === selectedProduct);
+      if (selectedRow) {
+        setForm((current) => ({
+          ...current,
+          product: selectedProduct,
+          opening: Number(selectedRow.opening || 0),
+          production: Number(selectedRow.production || 0),
+          returns: Number(selectedRow.returns || 0),
+          dispatch: Number(selectedRow.dispatch || 0),
+        }));
+      }
+
+      const sourceDate = stockResponse.data?.sourceDate;
+      flash(
+        sourceDate
+          ? `Opening stock carried forward from ${sourceDate}.`
+          : "No earlier report found. Opening stock starts at zero."
+      );
     } catch (e) {
-      flash(e.response?.data?.error || "Could not load report.", "error");
+      flash(
+        e.response?.data?.error || "Could not load report or opening stock.",
+        "error"
+      );
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -248,12 +408,53 @@ function App() {
     try {
       const payload = { rows: sourceRows, status };
       if (admin && viewedOwnerId) payload.owner = viewedOwnerId;
+
       const r = await http.put(`/reports/${date}`, payload);
-      setRows(products.map((p) => r.data.rows.find((x) => x.product === p) || blank(p)));
-      await refreshReportsOnly();
-      flash(status === "Pending Review"
-        ? "Report submitted for admin review."
-        : "Product values saved to the report.");
+
+      const savedRows = products.map(
+        (p) => r.data.rows.find((x) => x.product === p) || blank(p)
+      );
+      setRows(savedRows);
+
+      const selectedProduct = form.product || products[0];
+      const selectedRow = savedRows.find((r) => r.product === selectedProduct);
+      if (selectedRow) {
+        setForm((current) => ({
+          ...current,
+          opening: Number(selectedRow.opening || 0),
+          production: Number(selectedRow.production || 0),
+          returns: Number(selectedRow.returns || 0),
+          dispatch: Number(selectedRow.dispatch || 0),
+        }));
+      }
+
+      const ownerKey = admin && viewedOwnerId ? viewedOwnerId : user?.id;
+
+      const existedBefore = reports.some(
+        (rep) =>
+          rep.date === date &&
+          String(rep.owner?._id || rep.owner) === String(ownerKey)
+      );
+
+      if (!existedBefore || status !== "Draft") {
+        await refreshReportsOnly();
+      } else {
+        setReports((current) =>
+          current.map((rep) =>
+            rep.date === date &&
+            String(rep.owner?._id || rep.owner) === String(ownerKey)
+              ? { ...rep, ...r.data }
+              : rep
+          )
+        );
+      }
+
+      flash(
+        status === "Pending Review"
+          ? "Report submitted for admin review."
+          : "Product values saved to the report."
+      );
+
       return true;
     } catch (e) {
       flash(e.response?.data?.error || "Could not save report.", "error");
@@ -266,19 +467,47 @@ function App() {
     setReports(r.data);
   }
 
-  function updateField(k, v) { setForm((s) => ({ ...s, [k]: v })); }
+  function updateField(k, v) {
+    setForm((s) => ({ ...s, [k]: v }));
+  }
 
   async function addProduct(e) {
     e.preventDefault();
+
     const productName = form.product || products[0];
     if (!productName) return;
+
+    const available =
+      Number(form.opening || 0) +
+      Number(form.production || 0) +
+      Number(form.returns || 0);
+
+    if (Number(form.dispatch || 0) > available) {
+      flash(
+        `Dispatch (${form.dispatch}) cannot exceed available stock (${available}) for ${productName}.`,
+        "error"
+      );
+      return;
+    }
+
+    // Optimistic update so the table changes immediately.
+    const previousRows = rows;
     const updated = rows.map((r) =>
       r.product === productName
-        ? { ...r, opening: +form.opening, production: +form.production, returns: +form.returns, dispatch: +form.dispatch }
+        ? {
+            ...r,
+            opening: +form.opening,
+            production: +form.production,
+            returns: +form.returns,
+            dispatch: +form.dispatch,
+          }
         : r
     );
-    if (await save("Draft", updated))
-      setForm((s) => ({ ...s, opening: 0, production: 0, returns: 0, dispatch: 0 }));
+    setRows(updated);
+
+    const ok = await save("Draft", updated);
+
+    if (!ok) setRows(previousRows);
   }
 
   async function createUser(e) {
@@ -306,7 +535,9 @@ function App() {
           flash("User removed.");
         } catch (e) {
           flash(e.response?.data?.error || "Could not remove user.", "error");
-        } finally { setConfirmState(null); }
+        } finally {
+          setConfirmState(null);
+        }
       },
     });
   }
@@ -320,17 +551,60 @@ function App() {
         try {
           await http.put(`/reports/${report._id}/review`, { status });
           await refreshReportsOnly();
-          if (date === report.date) await loadDate(date, report.owner?._id || report.owner);
+          if (date === report.date) {
+            await loadDate(date, report.owner?._id || report.owner);
+          }
           flash(`Report marked ${status}.`);
         } catch (e) {
           flash(e.response?.data?.error || "Review failed.", "error");
-        } finally { setConfirmState(null); }
+        } finally {
+          setConfirmState(null);
+        }
+      },
+    });
+  }
+
+  function askDeleteReport(report) {
+    setConfirmState({
+      title: "Delete report",
+      message: `Delete the report for ${report.date} (${report.owner?.username || "Unknown"})? This cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true,
+      onConfirm: async () => {
+        try {
+          await http.delete(`/reports/${report._id}`);
+
+          const deletedOwnerId = String(report.owner?._id || report.owner);
+          const viewingDeleted =
+            report.date === date &&
+            (admin
+              ? (viewedOwnerId
+                  ? String(viewedOwnerId) === deletedOwnerId
+                  : deletedOwnerId === String(user?.id))
+              : deletedOwnerId === String(user?.id));
+
+          // Clear the table immediately so deleted rows never linger.
+          setRows(products.map((p) => blank(p)));
+
+          await refreshReportsOnly();
+
+          if (viewingDeleted) {
+            await loadDate(date, admin ? viewedOwnerId : undefined);
+          }
+
+          flash("Report deleted.");
+        } catch (e) {
+          flash(e.response?.data?.error || "Could not delete report.", "error");
+        } finally {
+          setConfirmState(null);
+        }
       },
     });
   }
 
   function askSubmit() {
-    if (admin) return save(viewedOwnerId ? "Draft" : "Draft");
+    if (admin) return save("Draft");
+
     setConfirmState({
       title: "Submit report",
       message: `Submit the report for ${date} to admin for review?`,
@@ -342,17 +616,31 @@ function App() {
     });
   }
 
-  function openEditRow(index) { setEditRowIdx(index); }
+  function openEditRow(index) {
+    setEditRowIdx(index);
+  }
 
   async function saveEditRow(values) {
     const old = rows[editRowIdx];
     const next = { ...old, ...values };
     const updated = rows.map((r, i) => (i === editRowIdx ? next : r));
+
     try {
       const report = currentReport;
-      if (!report) { flash("Report not found. Refresh and try again.", "error"); return; }
-      const res = await http.put(`/reports/${report._id}/correct`, { rows: updated });
-      setRows(products.map((p) => res.data.rows.find((x) => x.product === p) || blank(p)));
+      if (!report) {
+        flash("Report not found. Refresh and try again.", "error");
+        return;
+      }
+
+      const res = await http.put(`/reports/${report._id}/correct`, {
+        rows: updated,
+      });
+
+      setRows(
+        products.map(
+          (p) => res.data.rows.find((x) => x.product === p) || blank(p)
+        )
+      );
       await refreshReportsOnly();
       setEditRowIdx(null);
       flash("Corrections saved. Report approved.");
@@ -365,52 +653,77 @@ function App() {
 
   const currentReport = reports.find((r) => {
     if (r.date !== date) return false;
+
     const reportOwnerId = String(r.owner?._id || r.owner);
+
     if (admin) {
-      // When viewing a specific user's report
       if (viewedOwnerId) return reportOwnerId === String(viewedOwnerId);
-      // No owner selected → match admin's own report
       return reportOwnerId === String(user?.id);
     }
+
     return reportOwnerId === String(user?.id);
   });
 
   const grouped = useMemo(
-    () => [...new Set(rows.map((r) => category(r.product)))]
-      .map((g) => ({ name: g, rows: rows.filter((r) => category(r.product) === g) })),
+    () =>
+      [...new Set(rows.map((r) => category(r.product)))].map((g) => ({
+        name: g,
+        rows: rows.filter((r) => category(r.product) === g),
+      })),
     [rows]
   );
-
   /* ---------------- LOGIN ---------------- */
-  if (!user) return (
-    <section className="login-page">
-      <div className="card login-card">
-        <div className="logo">DPR</div>
-        <h1>Daily Production Report</h1>
-        <p className="muted">Sign in to manage production and stock reports.</p>
-        {msg && <div className={`message ${msg.type}`}>{msg.text}</div>}
-        <form onSubmit={login}>
-          <div className="field">
-            <label>Username</label>
-            <input autoComplete="username" required value={loginForm.username}
-              onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
-              placeholder="Enter username" />
-          </div>
-          <div className="field">
-            <label>Password</label>
-            <input type="password" autoComplete="current-password" required value={loginForm.password}
-              onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-              placeholder="Enter password" />
-          </div>
-          <button className="primary full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        </form>
-        <hr />
-        <p className="muted small">
-          Accounts and reports are stored in MongoDB. Contact your administrator if you need access.
-        </p>
-      </div>
-    </section>
-  );
+  if (!user)
+    return (
+      <section className="login-page">
+        <div className="card login-card">
+          <div className="logo">DPR</div>
+          <h1>Daily Production Report</h1>
+          <p className="muted">Sign in to manage production and stock reports.</p>
+
+          {msg && <div className={`message ${msg.type}`}>{msg.text}</div>}
+
+          <form onSubmit={login}>
+            <div className="field">
+              <label>Username</label>
+              <input
+                autoComplete="username"
+                required
+                value={loginForm.username}
+                onChange={(e) =>
+                  setLoginForm({ ...loginForm, username: e.target.value })
+                }
+                placeholder="Enter username"
+              />
+            </div>
+
+            <div className="field">
+              <label>Password</label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={loginForm.password}
+                onChange={(e) =>
+                  setLoginForm({ ...loginForm, password: e.target.value })
+                }
+                placeholder="Enter password"
+              />
+            </div>
+
+            <button className="primary full" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+
+          <hr />
+
+          <p className="muted small">
+            Accounts and reports are stored in MongoDB. Contact your administrator if you need access.
+          </p>
+        </div>
+      </section>
+    );
 
   /* ---------------- MAIN ---------------- */
   return (
@@ -423,135 +736,259 @@ function App() {
             <p className="muted">Production, stock and dispatch overview</p>
           </div>
         </div>
+
         <div className="header-actions">
           <label>
             Report date
-            <input type="date" value={date}
-              onChange={(e) => { setDate(e.target.value); loadDate(e.target.value, admin ? viewedOwnerId : undefined); }} />
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                loadDate(e.target.value, admin ? viewedOwnerId : undefined);
+              }}
+            />
           </label>
-          <button className="btn" onClick={() => loadDate(date, admin ? viewedOwnerId : undefined)}>Load date</button>
+
+          <button
+            className="btn"
+            onClick={() => loadDate(date, admin ? viewedOwnerId : undefined)}
+          >
+            Load date
+          </button>
         </div>
       </header>
 
       <nav className="nav">
-        <span>Signed in as <b>{user.username}</b> · <b>{user.role.toUpperCase()}</b></span>
+        <span>
+          Signed in as <b>{user.username}</b> · <b>{user.role.toUpperCase()}</b>
+        </span>
         <button className="btn" onClick={refresh}>Refresh</button>
         <button className="danger" onClick={doLogout}>Log out</button>
       </nav>
 
       {msg && <div className={`message ${msg.type}`}>{msg.text}</div>}
 
-      {/* -------- Admin: choose user & date to generate report for -------- */}
       {admin && (
         <section className="card">
           <h2>Generate report for a user</h2>
           <p className="muted">
             Pick a user to load or create that user's report for the selected date. Leave blank to work on your own report.
           </p>
+
           <div className="grid">
             <div className="field">
               <label>User</label>
-              <select value={viewedOwnerId}
-                onChange={(e) => { const id = e.target.value; setViewedOwnerId(id); loadDate(date, id); }}>
+              <select
+                value={viewedOwnerId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setViewedOwnerId(id);
+                  loadDate(date, id);
+                }}
+              >
                 <option value="">— My own report —</option>
                 {users.map((u) => (
-                  <option key={u._id} value={u._id}>{u.username} ({u.role})</option>
+                  <option key={u._id} value={u._id}>
+                    {u.username} ({u.role})
+                  </option>
                 ))}
               </select>
             </div>
+
             <div className="field">
               <label>Date</label>
-              <input type="date" value={date}
-                onChange={(e) => { setDate(e.target.value); loadDate(e.target.value, viewedOwnerId); }} />
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  loadDate(e.target.value, viewedOwnerId);
+                }}
+              />
             </div>
           </div>
         </section>
       )}
 
-      {/* -------- Create production report — ALWAYS visible -------- */}
       <section className="card">
         <h2>Create production report</h2>
         <p className="muted">
           {admin
-            ? (viewedOwnerId
-                ? `Editing report for: ${users.find((u) => u._id === viewedOwnerId)?.username || "selected user"} · ${date}`
-                : `No user selected — changes go to YOUR own report (${user.username}) for ${date}.`)
+            ? viewedOwnerId
+              ? `Editing report for: ${
+                  users.find((u) => u._id === viewedOwnerId)?.username ||
+                  "selected user"
+                } · ${date}`
+              : `No user selected — changes go to YOUR own report (${user.username}) for ${date}.`
             : `Enter daily product movement for ${date} and save the report when finished.`}
         </p>
+
         <form onSubmit={addProduct}>
           <div className="grid">
             <div className="field">
               <label>Product</label>
-              <select required value={form.product || products[0] || ""}
-                onChange={(e) => updateField("product", e.target.value)}>
-                {products.map((p) => <option key={p}>{p}</option>)}
+              <select
+                required
+                value={form.product || products[0] || ""}
+                onChange={(e) => {
+                  const product = e.target.value;
+                  const row = rows.find((r) => r.product === product);
+                  setForm({
+                    product,
+                    opening: Number(row?.opening || 0),
+                    production: Number(row?.production || 0),
+                    returns: Number(row?.returns || 0),
+                    dispatch: Number(row?.dispatch || 0),
+                  });
+                }}
+              >
+                {products.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
               </select>
             </div>
-            {[["opening", "Opening stock"], ["production", "Production"], ["returns", "Return"], ["dispatch", "Dispatch"]].map(([k, l]) => (
+
+            {[
+              ["opening", "Opening stock"],
+              ["production", "Production"],
+              ["returns", "Return"],
+              ["dispatch", "Dispatch"],
+            ].map(([k, l]) => (
               <div className="field" key={k}>
                 <label>{l}</label>
-                <input type="number" min="0" step="1" required value={form[k]}
-                  onChange={(e) => updateField(k, e.target.value)} />
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={form[k]}
+                  onChange={(e) => updateField(k, e.target.value)}
+                />
               </div>
             ))}
           </div>
+
           <div className="actions">
-            <button className="primary">Add / update product</button>
-            <button type="button" className="btn"
-              onClick={() => setForm({ ...form, opening: 0, production: 0, returns: 0, dispatch: 0 })}>
+            <button className="primary" disabled={loading}>
+              Add / update product
+            </button>
+
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                setForm({
+                  ...form,
+                  opening: 0,
+                  production: 0,
+                  returns: 0,
+                  dispatch: 0,
+                })
+              }
+            >
               Clear fields
             </button>
-            <button type="button" className="success" onClick={askSubmit}>
+
+            <button
+              type="button"
+              className="success"
+              onClick={askSubmit}
+              disabled={loading || currentReport?.status === "Approved"}
+              title={
+                currentReport?.status === "Approved"
+                  ? "This report is approved. Use Edit on a row to correct it."
+                  : ""
+              }
+            >
               {admin
-                ? (viewedOwnerId ? "Save report for selected user" : "Save report")
+                ? viewedOwnerId
+                  ? "Save report for selected user"
+                  : "Save report"
                 : "Submit to admin for review"}
             </button>
           </div>
         </form>
       </section>
 
-      {/* -------- Admin: user management -------- */}
       {admin && (
         <section className="card">
           <h2>Admin · User management</h2>
-          <p className="muted">Create accounts and assign roles. The default admin account cannot be removed.</p>
+          <p className="muted">
+            Create accounts and assign roles. The default admin account cannot be removed.
+          </p>
+
           <form onSubmit={createUser}>
             <div className="grid">
               <div className="field">
                 <label>New username</label>
-                <input minLength="3" required value={newUser.username}
-                  onChange={(e) => setNewUser({ ...newUser, username: e.target.value })} />
+                <input
+                  minLength="3"
+                  required
+                  value={newUser.username}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, username: e.target.value })
+                  }
+                />
               </div>
+
               <div className="field">
                 <label>Password</label>
-                <input type="password" minLength="6" required value={newUser.password}
-                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+                <input
+                  type="password"
+                  minLength="6"
+                  required
+                  value={newUser.password}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, password: e.target.value })
+                  }
+                />
               </div>
+
               <div className="field">
                 <label>Role</label>
-                <select value={newUser.role}
-                  onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
+                <select
+                  value={newUser.role}
+                  onChange={(e) =>
+                    setNewUser({ ...newUser, role: e.target.value })
+                  }
+                >
                   <option value="user">User</option>
                   <option value="admin">Admin</option>
                 </select>
               </div>
+
               <div className="field end">
                 <button className="primary full">Add user</button>
               </div>
             </div>
           </form>
+
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u._id}>
                     <td>{u.username}</td>
                     <td>{u.role}</td>
                     <td>
-                      {u.username.toLowerCase() === "admin"
-                        ? <span className="muted">Protected account</span>
-                        : <button className="danger" onClick={() => askRemoveUser(u)}>Remove</button>}
+                      {u.username.toLowerCase() === "admin" ? (
+                        <span className="muted">Protected account</span>
+                      ) : (
+                        <button
+                          className="danger"
+                          onClick={() => askRemoveUser(u)}
+                        >
+                          Remove
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -561,66 +998,145 @@ function App() {
         </section>
       )}
 
-      {/* -------- Admin: report review -------- */}
       {admin && (
         <section className="card">
           <h2>Admin · Report review</h2>
-          <p className="muted">Open any user's report to review, correct values, approve, or download its PDF.</p>
+          <p className="muted">
+            Open any user's report to review, correct values, approve, download its PDF, or delete it.
+          </p>
+
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Created by</th><th>Status</th><th>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Created by</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
               <tbody>
-                {reports.length ? reports.map((r) => (
-                  <tr key={r._id}>
-                    <td>{r.date}</td>
-                    <td>{r.owner?.username || "Unknown"}</td>
-                    <td>
-                      <span className={`badge ${r.status === "Approved" ? "approved" : r.status === "Pending Review" ? "pending" : "draft"}`}>
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="row-actions">
-                      <button className="btn"
-                        onClick={() => loadDate(r.date, r.owner?._id || r.owner)
-                          .then(() => flash("Report opened. Use Edit on a product row to correct it."))}>
-                        Review
-                      </button>
-                      <button className="pdf" onClick={() => pdfReport(r.date, r)}>PDF</button>
-                      <button className="success" onClick={() => askReview(r, "Approved")}>Approve</button>
-                    </td>
+                {reports.length ? (
+                  reports.map((r) => (
+                    <tr key={r._id}>
+                      <td>{r.date}</td>
+                      <td>{r.owner?.username || "Unknown"}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            r.status === "Approved"
+                              ? "approved"
+                              : r.status === "Pending Review"
+                                ? "pending"
+                                : "draft"
+                          }`}
+                        >
+                          {r.status}
+                        </span>
+                      </td>
+                      <td className="row-actions">
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            loadDate(r.date, r.owner?._id || r.owner).then(() =>
+                              flash(
+                                "Report opened. Use Edit on a product row to correct it."
+                              )
+                            )
+                          }
+                        >
+                          Review
+                        </button>
+
+                        <button
+                          className="pdf"
+                          onClick={() => pdfReport(r.date, r)}
+                        >
+                          PDF
+                        </button>
+
+                        <button
+                          className="success"
+                          onClick={() => askReview(r, "Approved")}
+                        >
+                          Approve
+                        </button>
+
+                        <button
+                          className="danger"
+                          onClick={() => askDeleteReport(r)}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="4">No reports saved yet.</td>
                   </tr>
-                )) : <tr><td colSpan="4">No reports saved yet.</td></tr>}
+                )}
               </tbody>
             </table>
           </div>
         </section>
       )}
 
-      {/* -------- Stock report -------- */}
       <section className="card report-heading">
         <div>
           <h2>Stock report</h2>
-          <p className="muted">Report date: <b>{date}</b></p>
+          <p className="muted">
+            Report date: <b>{date}</b>
+          </p>
           <p className="muted">
             Status: {currentReport?.status || "Draft"}
-            {currentReport?.owner?.username ? ` · Owner: ${currentReport.owner.username}` : ""}
+            {currentReport?.owner?.username
+              ? ` · Owner: ${currentReport.owner.username}`
+              : ""}
           </p>
         </div>
+
         <div className="actions no-margin">
-          <button className="pdf" onClick={() => {
-            if (!currentReport) { flash("Save this report before downloading a PDF.", "error"); return; }
-            pdfReport(date, currentReport);
-          }}>Download date PDF</button>
-          <button className="primary" onClick={() => {
-            if (!reports.length) { flash("There are no saved reports to download.", "error"); return; }
-            pdfReport("", reports, true);
-          }}>Download all dates PDF</button>
+          <button
+            className="pdf"
+            onClick={() => {
+              if (!currentReport) {
+                flash("Save this report before downloading a PDF.", "error");
+                return;
+              }
+              pdfReport(date, currentReport);
+            }}
+          >
+            Download date PDF
+          </button>
+
+          <button
+            className="primary"
+            onClick={() => {
+              if (!reports.length) {
+                flash("There are no saved reports to download.", "error");
+                return;
+              }
+              pdfReport("", reports, true);
+            }}
+          >
+            Download all dates PDF
+          </button>
         </div>
       </section>
 
       <section className="stats">
-        {[["Opening stock", totals.opening], ["Production", totals.production], ["Returns", totals.returns], ["Dispatch", totals.dispatch], ["Closing stock", totals.closing]].map(([l, v]) => (
-          <div className="stat" key={l}><span>{l}</span><strong>{fmt(v)}</strong></div>
+        {[
+          ["Opening stock", totals.opening],
+          ["Production", totals.production],
+          ["Returns", totals.returns],
+          ["Dispatch", totals.dispatch],
+          ["Closing stock", totals.closing],
+        ].map(([l, v]) => (
+          <div className="stat" key={l}>
+            <span>{l}</span>
+            <strong>{fmt(v)}</strong>
+          </div>
         ))}
       </section>
 
@@ -629,14 +1145,23 @@ function App() {
           <table>
             <thead>
               <tr>
-                <th>Product / Category</th><th>Opening</th><th>Production</th>
-                <th>Return</th><th>Dispatch</th><th>Closing</th><th>Action</th>
+                <th>Product / Category</th>
+                <th>Opening</th>
+                <th>Production</th>
+                <th>Return</th>
+                <th>Dispatch</th>
+                <th>Closing</th>
+                <th>Action</th>
               </tr>
             </thead>
+
             <tbody>
               {grouped.map((g) => (
                 <React.Fragment key={g.name}>
-                  <tr className="total"><td colSpan="7">{g.name}</td></tr>
+                  <tr className="total">
+                    <td colSpan="7">{g.name}</td>
+                  </tr>
+
                   {g.rows.map((r) => {
                     const idx = rows.indexOf(r);
                     return (
@@ -648,18 +1173,28 @@ function App() {
                         <td>{fmt(r.dispatch)}</td>
                         <td>{fmt(closing(r))}</td>
                         <td>
-                          {admin && currentReport
-                            ? <button className="btn" onClick={() => openEditRow(idx)}>Edit</button>
-                            : <span className="muted">—</span>}
+                          {admin && currentReport ? (
+                            <button
+                              className="btn"
+                              onClick={() => openEditRow(idx)}
+                            >
+                              Edit
+                            </button>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
                         </td>
                       </tr>
                     );
                   })}
+
                   <tr className="total">
                     <td>{g.name} total</td>
-                    {["opening", "production", "returns", "dispatch", "closing"].map((k) => (
-                      <td key={k}>{fmt(sum(g.rows)[k])}</td>
-                    ))}
+                    {["opening", "production", "returns", "dispatch", "closing"].map(
+                      (k) => (
+                        <td key={k}>{fmt(sum(g.rows)[k])}</td>
+                      )
+                    )}
                     <td />
                   </tr>
                 </React.Fragment>
@@ -667,20 +1202,23 @@ function App() {
             </tbody>
           </table>
         </div>
+
         <div className="report-foot muted">
-          Closing stock = Opening + Production − Return − Dispatch
+          Closing stock = Opening + Production + Returns − Dispatch
         </div>
       </section>
 
-      <footer>DPR · Daily Production Report · MERN stack (MongoDB, Express, React, Node.js)</footer>
+      <footer>
+        DPR · Daily Production Report · MERN stack (MongoDB, Express, React, Node.js)
+      </footer>
 
-      {/* ---------- Modals ---------- */}
       <EditRowModal
         open={editRowIdx !== null}
         row={editRowIdx !== null ? rows[editRowIdx] : null}
         onSave={saveEditRow}
         onClose={() => setEditRowIdx(null)}
       />
+
       <ConfirmModal
         open={!!confirmState}
         title={confirmState?.title}
