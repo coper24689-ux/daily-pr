@@ -5,12 +5,17 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import "./styles.css";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
+const API = (import.meta.env.VITE_API_URL || "http://localhost:4000/api").replace(
+  /\/$/,
+  ""
+);
 const http = axios.create({ baseURL: API });
 
 const today = () => {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
 };
 
 const blank = (product) => ({
@@ -30,12 +35,17 @@ const closing = (r) =>
 const fmt = (n) => Number(n || 0).toLocaleString();
 
 const category = (p) =>
-  p.startsWith("City ") ? "CITY PAVER"
-  : p.startsWith("Uni ") ? "UNI PAVER"
-  : p.startsWith("Sq Tile") ? "SQ. TILE"
-  : /^(Quadra|Quadro)/.test(p) ? "QUADRO PAVER"
-  : /^(I-Section|Cobal)/.test(p) ? "I SECTION"
-  : "BLOCKS & OTHERS";
+  p.startsWith("City ")
+    ? "CITY PAVER"
+    : p.startsWith("Uni ")
+      ? "UNI PAVER"
+      : p.startsWith("Sq Tile")
+        ? "SQ. TILE"
+        : /^(Quadra|Quadro)/.test(p)
+          ? "QUADRO PAVER"
+          : /^(I-Section|Cobal)/.test(p)
+            ? "I SECTION"
+            : "BLOCKS & OTHERS";
 
 const sum = (rows) =>
   rows.reduce(
@@ -63,7 +73,11 @@ function pdfReport(date, report, all = false) {
     doc.setFontSize(10);
     doc.setTextColor(70, 85, 105);
     doc.text("Report date: " + r.date, 14, 22);
-    doc.text("Created by: " + (r.owner?.username || r.ownerName || "Unknown"), 14, 28);
+    doc.text(
+      "Created by: " + (r.owner?.username || r.ownerName || "Unknown"),
+      14,
+      28
+    );
     doc.text("Status: " + r.status, 14, 34);
 
     const rows = (r.rows || []).map((x) => [
@@ -87,7 +101,9 @@ function pdfReport(date, report, all = false) {
 
     autoTable(doc, {
       startY: 40,
-      head: [["Product", "Opening", "Production", "Returns", "Dispatch", "Closing"]],
+      head: [
+        ["Product", "Opening", "Production", "Returns", "Dispatch", "Closing"],
+      ],
       body: rows,
       theme: "grid",
       styles: { fontSize: 7, cellPadding: 2 },
@@ -108,7 +124,9 @@ function Modal({ open, title, children, onClose }) {
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="btn icon" onClick={onClose} aria-label="Close">✕</button>
+          <button className="btn icon" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
@@ -116,12 +134,22 @@ function Modal({ open, title, children, onClose }) {
   );
 }
 
-function ConfirmModal({ open, title, message, confirmLabel = "Confirm", danger, onConfirm, onClose }) {
+function ConfirmModal({
+  open,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  danger,
+  onConfirm,
+  onClose,
+}) {
   return (
     <Modal open={open} title={title} onClose={onClose}>
       <p>{message}</p>
       <div className="actions">
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
         <button className={danger ? "danger" : "primary"} onClick={onConfirm}>
           {confirmLabel}
         </button>
@@ -175,10 +203,13 @@ function EditRowModal({ open, row, onSave, onClose }) {
         ))}
       </div>
       <p className="muted small">
-        Closing will be recomputed automatically: Opening + Production + Returns − Dispatch.
+        Closing will be recomputed automatically: Opening + Production + Returns
+        − Dispatch.
       </p>
       <div className="actions">
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
         <button className="primary" onClick={() => onSave(values)}>
           Save corrections
         </button>
@@ -205,7 +236,11 @@ function App() {
     dispatch: 0,
   });
   const [viewedOwnerId, setViewedOwnerId] = useState("");
-  const [newUser, setNewUser] = useState({ username: "", password: "", role: "user" });
+  const [newUser, setNewUser] = useState({
+    username: "",
+    password: "",
+    role: "user",
+  });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -237,12 +272,14 @@ function App() {
         const u = await http.get("/users");
         setUsers(u.data);
       }
-    } catch (e) {
+    } catch {
       doLogout();
     }
   }
 
-  function flash(text, type = "ok") { setMsg({ text, type }); }
+  function flash(text, type = "ok") {
+    setMsg({ text, type });
+  }
 
   async function login(e) {
     e.preventDefault();
@@ -255,8 +292,8 @@ function App() {
       setToken(r.data.token);
       setLoginForm({ username: "", password: "" });
       flash("Signed in successfully.");
-    } catch (e) {
-      flash(e.response?.data?.error || "Unable to sign in.", "error");
+    } catch (err) {
+      flash(err.response?.data?.error || "Unable to sign in.", "error");
     } finally {
       setBusy(false);
     }
@@ -285,13 +322,19 @@ function App() {
 
       await loadDate(date, admin ? viewedOwnerId : undefined);
       flash("Report refreshed.");
-    } catch (e) {
-      flash(e.response?.data?.error || "Refresh failed.", "error");
+    } catch (err) {
+      flash(err.response?.data?.error || "Refresh failed.", "error");
     }
   }
 
+  /**
+   * Load a date:
+   * - If a saved report exists → use its rows.
+   * - If not → call opening-stock so previous day's closing becomes today's opening.
+   */
   async function loadDate(d, ownerId) {
-    if (!d) return;
+    if (!d || !products.length) return;
+
     setDate(d);
 
     let targetOwnerId;
@@ -303,31 +346,19 @@ function App() {
     setLoading(true);
 
     try {
-      let url;
+      let url = `/reports/${d}`;
       if (admin && targetOwnerId) {
         url = `/reports/${d}?owner=${encodeURIComponent(targetOwnerId)}`;
-      } else {
-        url = `/reports/${d}`;
       }
 
-      // A missing report is expected for a new date. The API returns HTTP 404
-      // in that case, so treat only that response as "not saved yet" and
-      // continue to load the carried-forward opening stock below.
-      let saved = null;
-      try {
-        const reportResponse = await http.get(url);
-        saved = reportResponse.data;
-      } catch (error) {
-        if (error.response?.status !== 404) {
-          throw error;
-        }
-      }
+      // Backend returns null (200) when no report exists for that date/owner
+      const reportResponse = await http.get(url);
+      const saved = reportResponse.data; // null | report object
 
       if (saved) {
         const nextRows = products.map(
           (product) =>
-            saved.rows?.find((row) => row.product === product) ||
-            blank(product)
+            saved.rows?.find((row) => row.product === product) || blank(product)
         );
         setRows(nextRows);
 
@@ -346,22 +377,19 @@ function App() {
         return;
       }
 
+      // No saved report → load carried-forward opening stock
       const stockUrl =
         admin && targetOwnerId
           ? `/reports/${d}/opening-stock?owner=${encodeURIComponent(targetOwnerId)}`
           : `/reports/${d}/opening-stock`;
 
       const stockResponse = await http.get(stockUrl);
-
       const stockRows = Array.isArray(stockResponse.data)
         ? stockResponse.data
         : stockResponse.data?.rows || [];
 
       const openingByProduct = new Map(
-        stockRows.map((row) => [
-          row.product,
-          Number(row.opening ?? row.closing ?? 0),
-        ])
+        stockRows.map((row) => [row.product, Number(row.opening ?? 0)])
       );
 
       const nextRows = products.map((product) => ({
@@ -389,9 +417,9 @@ function App() {
           ? `Opening stock carried forward from ${sourceDate}.`
           : "No earlier report found. Opening stock starts at zero."
       );
-    } catch (e) {
+    } catch (err) {
       flash(
-        e.response?.data?.error || "Could not load report or opening stock.",
+        err.response?.data?.error || "Could not load report or opening stock.",
         "error"
       );
     } finally {
@@ -400,7 +428,9 @@ function App() {
   }
 
   useEffect(() => {
-    if (user && products.length) loadDate(date);
+    if (user && products.length) {
+      loadDate(date, admin ? viewedOwnerId : undefined);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, products]);
 
@@ -417,7 +447,7 @@ function App() {
       setRows(savedRows);
 
       const selectedProduct = form.product || products[0];
-      const selectedRow = savedRows.find((r) => r.product === selectedProduct);
+      const selectedRow = savedRows.find((row) => row.product === selectedProduct);
       if (selectedRow) {
         setForm((current) => ({
           ...current,
@@ -456,8 +486,8 @@ function App() {
       );
 
       return true;
-    } catch (e) {
-      flash(e.response?.data?.error || "Could not save report.", "error");
+    } catch (err) {
+      flash(err.response?.data?.error || "Could not save report.", "error");
       return false;
     }
   }
@@ -490,7 +520,6 @@ function App() {
       return;
     }
 
-    // Optimistic update so the table changes immediately.
     const previousRows = rows;
     const updated = rows.map((r) =>
       r.product === productName
@@ -506,7 +535,6 @@ function App() {
     setRows(updated);
 
     const ok = await save("Draft", updated);
-
     if (!ok) setRows(previousRows);
   }
 
@@ -517,8 +545,8 @@ function App() {
       setNewUser({ username: "", password: "", role: "user" });
       setUsers((await http.get("/users")).data);
       flash("User account created successfully.");
-    } catch (e) {
-      flash(e.response?.data?.error || "Could not create user.", "error");
+    } catch (err) {
+      flash(err.response?.data?.error || "Could not create user.", "error");
     }
   }
 
@@ -533,8 +561,8 @@ function App() {
           await http.delete(`/users/${u._id}`);
           setUsers((await http.get("/users")).data);
           flash("User removed.");
-        } catch (e) {
-          flash(e.response?.data?.error || "Could not remove user.", "error");
+        } catch (err) {
+          flash(err.response?.data?.error || "Could not remove user.", "error");
         } finally {
           setConfirmState(null);
         }
@@ -545,7 +573,9 @@ function App() {
   function askReview(report, status) {
     setConfirmState({
       title: `Mark report ${status}`,
-      message: `Set status of ${report.date} (${report.owner?.username || "Unknown"}) to “${status}”?`,
+      message: `Set status of ${report.date} (${
+        report.owner?.username || "Unknown"
+      }) to “${status}”?`,
       confirmLabel: status,
       onConfirm: async () => {
         try {
@@ -555,8 +585,8 @@ function App() {
             await loadDate(date, report.owner?._id || report.owner);
           }
           flash(`Report marked ${status}.`);
-        } catch (e) {
-          flash(e.response?.data?.error || "Review failed.", "error");
+        } catch (err) {
+          flash(err.response?.data?.error || "Review failed.", "error");
         } finally {
           setConfirmState(null);
         }
@@ -567,7 +597,9 @@ function App() {
   function askDeleteReport(report) {
     setConfirmState({
       title: "Delete report",
-      message: `Delete the report for ${report.date} (${report.owner?.username || "Unknown"})? This cannot be undone.`,
+      message: `Delete the report for ${report.date} (${
+        report.owner?.username || "Unknown"
+      })? This cannot be undone.`,
       confirmLabel: "Delete",
       danger: true,
       onConfirm: async () => {
@@ -578,14 +610,12 @@ function App() {
           const viewingDeleted =
             report.date === date &&
             (admin
-              ? (viewedOwnerId
-                  ? String(viewedOwnerId) === deletedOwnerId
-                  : deletedOwnerId === String(user?.id))
+              ? viewedOwnerId
+                ? String(viewedOwnerId) === deletedOwnerId
+                : deletedOwnerId === String(user?.id)
               : deletedOwnerId === String(user?.id));
 
-          // Clear the table immediately so deleted rows never linger.
           setRows(products.map((p) => blank(p)));
-
           await refreshReportsOnly();
 
           if (viewingDeleted) {
@@ -593,8 +623,8 @@ function App() {
           }
 
           flash("Report deleted.");
-        } catch (e) {
-          flash(e.response?.data?.error || "Could not delete report.", "error");
+        } catch (err) {
+          flash(err.response?.data?.error || "Could not delete report.", "error");
         } finally {
           setConfirmState(null);
         }
@@ -603,7 +633,10 @@ function App() {
   }
 
   function askSubmit() {
-    if (admin) return save("Draft");
+    if (admin) {
+      save("Draft");
+      return;
+    }
 
     setConfirmState({
       title: "Submit report",
@@ -644,8 +677,8 @@ function App() {
       await refreshReportsOnly();
       setEditRowIdx(null);
       flash("Corrections saved. Report approved.");
-    } catch (e) {
-      flash(e.response?.data?.error || "Correction failed.", "error");
+    } catch (err) {
+      flash(err.response?.data?.error || "Correction failed.", "error");
     }
   }
 
@@ -672,14 +705,17 @@ function App() {
       })),
     [rows]
   );
+
   /* ---------------- LOGIN ---------------- */
-  if (!user)
+  if (!user) {
     return (
       <section className="login-page">
         <div className="card login-card">
           <div className="logo">DPR</div>
           <h1>Daily Production Report</h1>
-          <p className="muted">Sign in to manage production and stock reports.</p>
+          <p className="muted">
+            Sign in to manage production and stock reports.
+          </p>
 
           {msg && <div className={`message ${msg.type}`}>{msg.text}</div>}
 
@@ -719,11 +755,13 @@ function App() {
           <hr />
 
           <p className="muted small">
-            Accounts and reports are stored in MongoDB. Contact your administrator if you need access.
+            Accounts and reports are stored in MongoDB. Contact your
+            administrator if you need access.
           </p>
         </div>
       </section>
     );
+  }
 
   /* ---------------- MAIN ---------------- */
   return (
@@ -744,8 +782,9 @@ function App() {
               type="date"
               value={date}
               onChange={(e) => {
-                setDate(e.target.value);
-                loadDate(e.target.value, admin ? viewedOwnerId : undefined);
+                const next = e.target.value;
+                setDate(next);
+                loadDate(next, admin ? viewedOwnerId : undefined);
               }}
             />
           </label>
@@ -761,10 +800,15 @@ function App() {
 
       <nav className="nav">
         <span>
-          Signed in as <b>{user.username}</b> · <b>{user.role.toUpperCase()}</b>
+          Signed in as <b>{user.username}</b> ·{" "}
+          <b>{user.role.toUpperCase()}</b>
         </span>
-        <button className="btn" onClick={refresh}>Refresh</button>
-        <button className="danger" onClick={doLogout}>Log out</button>
+        <button className="btn" onClick={refresh}>
+          Refresh
+        </button>
+        <button className="danger" onClick={doLogout}>
+          Log out
+        </button>
       </nav>
 
       {msg && <div className={`message ${msg.type}`}>{msg.text}</div>}
@@ -773,7 +817,8 @@ function App() {
         <section className="card">
           <h2>Generate report for a user</h2>
           <p className="muted">
-            Pick a user to load or create that user's report for the selected date. Leave blank to work on your own report.
+            Pick a user to load or create that user&apos;s report for the
+            selected date. Leave blank to work on your own report.
           </p>
 
           <div className="grid">
@@ -802,8 +847,9 @@ function App() {
                 type="date"
                 value={date}
                 onChange={(e) => {
-                  setDate(e.target.value);
-                  loadDate(e.target.value, viewedOwnerId);
+                  const next = e.target.value;
+                  setDate(next);
+                  loadDate(next, viewedOwnerId);
                 }}
               />
             </div>
@@ -915,7 +961,8 @@ function App() {
         <section className="card">
           <h2>Admin · User management</h2>
           <p className="muted">
-            Create accounts and assign roles. The default admin account cannot be removed.
+            Create accounts and assign roles. The default admin account cannot
+            be removed.
           </p>
 
           <form onSubmit={createUser}>
@@ -923,7 +970,7 @@ function App() {
               <div className="field">
                 <label>New username</label>
                 <input
-                  minLength="3"
+                  minLength={3}
                   required
                   value={newUser.username}
                   onChange={(e) =>
@@ -936,7 +983,7 @@ function App() {
                 <label>Password</label>
                 <input
                   type="password"
-                  minLength="6"
+                  minLength={6}
                   required
                   value={newUser.password}
                   onChange={(e) =>
@@ -1002,7 +1049,8 @@ function App() {
         <section className="card">
           <h2>Admin · Report review</h2>
           <p className="muted">
-            Open any user's report to review, correct values, approve, download its PDF, or delete it.
+            Open any user&apos;s report to review, correct values, approve,
+            download its PDF, or delete it.
           </p>
 
           <div className="table-wrap">
@@ -1073,7 +1121,7 @@ function App() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="4">No reports saved yet.</td>
+                    <td colSpan={4}>No reports saved yet.</td>
                   </tr>
                 )}
               </tbody>
@@ -1159,7 +1207,7 @@ function App() {
               {grouped.map((g) => (
                 <React.Fragment key={g.name}>
                   <tr className="total">
-                    <td colSpan="7">{g.name}</td>
+                    <td colSpan={7}>{g.name}</td>
                   </tr>
 
                   {g.rows.map((r) => {
@@ -1209,7 +1257,8 @@ function App() {
       </section>
 
       <footer>
-        DPR · Daily Production Report · MERN stack (MongoDB, Express, React, Node.js)
+        DPR · Daily Production Report · MERN stack (MongoDB, Express, React,
+        Node.js)
       </footer>
 
       <EditRowModal
