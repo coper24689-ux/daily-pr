@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import axios from "axios";
 import { jsPDF } from "jspdf";
@@ -80,7 +80,7 @@ function pdfReport(date, report, all = false) {
     );
     doc.text("Status: " + r.status, 14, 34);
 
-    const rows = (r.rows || []).map((x) => [
+    const bodyRows = (r.rows || []).map((x) => [
       x.product,
       fmt(x.opening),
       fmt(x.production),
@@ -90,7 +90,7 @@ function pdfReport(date, report, all = false) {
     ]);
 
     const t = sum(r.rows || []);
-    rows.push([
+    bodyRows.push([
       "GRAND TOTAL",
       fmt(t.opening),
       fmt(t.production),
@@ -104,7 +104,7 @@ function pdfReport(date, report, all = false) {
       head: [
         ["Product", "Opening", "Production", "Returns", "Dispatch", "Closing"],
       ],
-      body: rows,
+      body: bodyRows,
       theme: "grid",
       styles: { fontSize: 7, cellPadding: 2 },
       headStyles: { fillColor: [31, 58, 104], textColor: 255 },
@@ -114,6 +114,18 @@ function pdfReport(date, report, all = false) {
   });
 
   doc.save(all ? "DPR-All-Saved-Dates.pdf" : `DPR-${date}.pdf`);
+}
+
+/* ---------- Full-page loader (auth + date load) ---------- */
+function PageLoader({ text = "Loading…" }) {
+  return (
+    <div className="page-loader">
+      <div className="page-loader-inner">
+        <div className="spinner" aria-hidden="true" />
+        <p>{text}</p>
+      </div>
+    </div>
+  );
 }
 
 /* ---------- Modal primitives ---------- */
@@ -222,6 +234,10 @@ function EditRowModal({ open, row, onSave, onClose }) {
 function App() {
   const [token, setToken] = useState(localStorage.getItem("dpr_token") || "");
   const [user, setUser] = useState(null);
+  /** true until first /auth/me finishes (or no token) */
+  const [authChecking, setAuthChecking] = useState(
+    !!localStorage.getItem("dpr_token")
+  );
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
   const [date, setDate] = useState(today());
   const [products, setProducts] = useState([]);
@@ -250,13 +266,107 @@ function App() {
 
   const admin = user?.role === "admin";
 
+  // Keep latest values for midnight / loadDate without stale closures
+  const dateRef = useRef(date);
+  const viewedOwnerIdRef = useRef(viewedOwnerId);
+  const productsRef = useRef(products);
+  const formProductRef = useRef(form.product);
+  const adminRef = useRef(admin);
+  const userRef = useRef(user);
+
+  useEffect(() => {
+    dateRef.current = date;
+  }, [date]);
+  useEffect(() => {
+    viewedOwnerIdRef.current = viewedOwnerId;
+  }, [viewedOwnerId]);
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
+  useEffect(() => {
+    formProductRef.current = form.product;
+  }, [form.product]);
+  useEffect(() => {
+    adminRef.current = admin;
+  }, [admin]);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
   useEffect(() => {
     http.defaults.headers.common.Authorization = token ? `Bearer ${token}` : "";
-    if (token) boot();
+    if (token) {
+      boot();
+    } else {
+      setAuthChecking(false);
+      setUser(null);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  /**
+   * Auto-roll the report date at local midnight so a new day
+   * opens with previous day's closing as opening (via loadDate).
+   */
+  useEffect(() => {
+    if (!user) return;
+
+    let timerId;
+
+    const scheduleNextMidnight = () => {
+      const now = new Date();
+      const next = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        1,
+        0
+      );
+      const ms = Math.max(1000, next.getTime() - now.getTime());
+
+      timerId = window.setTimeout(() => {
+        const newDate = today();
+        if (newDate !== dateRef.current) {
+          setDate(newDate);
+          loadDate(
+            newDate,
+            adminRef.current ? viewedOwnerIdRef.current : undefined
+          );
+          flash(`New day started — report date is now ${newDate}.`);
+        }
+        scheduleNextMidnight();
+      }, ms);
+    };
+
+    scheduleNextMidnight();
+
+    // Also catch tab wake / focus after sleep across midnight
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      const current = today();
+      if (current !== dateRef.current) {
+        setDate(current);
+        loadDate(
+          current,
+          adminRef.current ? viewedOwnerIdRef.current : undefined
+        );
+        flash(`Date updated to ${current} (day changed while away).`);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
   async function boot() {
+    setAuthChecking(true);
     try {
       const me = await http.get("/auth/me");
       setUser(me.data.user);
@@ -274,6 +384,8 @@ function App() {
       }
     } catch {
       doLogout();
+    } finally {
+      setAuthChecking(false);
     }
   }
 
@@ -304,6 +416,7 @@ function App() {
     delete http.defaults.headers.common.Authorization;
     setToken("");
     setUser(null);
+    setAuthChecking(false);
     setRows([]);
     setReports([]);
     setUsers([]);
@@ -328,18 +441,21 @@ function App() {
   }
 
   /**
-   * Load a date:
-   * - If a saved report exists → use its rows.
-   * - If not → call opening-stock so previous day's closing becomes today's opening.
+   * Load a date in one step:
+   * - Saved report → use its rows (openings already stored).
+   * - No report → GET opening-stock (previous closing → today's opening).
+   * No extra click required.
    */
   async function loadDate(d, ownerId) {
-    if (!d || !products.length) return;
+    const productList = productsRef.current;
+    if (!d || !productList.length) return;
 
     setDate(d);
 
     let targetOwnerId;
-    if (admin) {
-      targetOwnerId = ownerId !== undefined ? ownerId : viewedOwnerId;
+    if (adminRef.current) {
+      targetOwnerId =
+        ownerId !== undefined ? ownerId : viewedOwnerIdRef.current;
       setViewedOwnerId(String(targetOwnerId || ""));
     }
 
@@ -347,40 +463,30 @@ function App() {
 
     try {
       let url = `/reports/${d}`;
-      if (admin && targetOwnerId) {
+      if (adminRef.current && targetOwnerId) {
         url = `/reports/${d}?owner=${encodeURIComponent(targetOwnerId)}`;
       }
 
-      // Backend returns null (200) when no report exists for that date/owner
+      // Backend returns null (200) when no report exists
       const reportResponse = await http.get(url);
-      const saved = reportResponse.data; // null | report object
+      const saved = reportResponse.data;
 
       if (saved) {
-        const nextRows = products.map(
+        const nextRows = productList.map(
           (product) =>
             saved.rows?.find((row) => row.product === product) || blank(product)
         );
         setRows(nextRows);
-
-        const selectedProduct = form.product || products[0];
-        const selectedRow = nextRows.find((r) => r.product === selectedProduct);
-        if (selectedRow) {
-          setForm((current) => ({
-            ...current,
-            product: selectedProduct,
-            opening: Number(selectedRow.opening || 0),
-            production: Number(selectedRow.production || 0),
-            returns: Number(selectedRow.returns || 0),
-            dispatch: Number(selectedRow.dispatch || 0),
-          }));
-        }
+        syncFormFromRows(nextRows);
         return;
       }
 
-      // No saved report → load carried-forward opening stock
+      // No saved report → carried-forward opening stock (one request, one paint)
       const stockUrl =
-        admin && targetOwnerId
-          ? `/reports/${d}/opening-stock?owner=${encodeURIComponent(targetOwnerId)}`
+        adminRef.current && targetOwnerId
+          ? `/reports/${d}/opening-stock?owner=${encodeURIComponent(
+              targetOwnerId
+            )}`
           : `/reports/${d}/opening-stock`;
 
       const stockResponse = await http.get(stockUrl);
@@ -392,24 +498,12 @@ function App() {
         stockRows.map((row) => [row.product, Number(row.opening ?? 0)])
       );
 
-      const nextRows = products.map((product) => ({
+      const nextRows = productList.map((product) => ({
         ...blank(product),
         opening: openingByProduct.get(product) ?? 0,
       }));
       setRows(nextRows);
-
-      const selectedProduct = form.product || products[0];
-      const selectedRow = nextRows.find((r) => r.product === selectedProduct);
-      if (selectedRow) {
-        setForm((current) => ({
-          ...current,
-          product: selectedProduct,
-          opening: Number(selectedRow.opening || 0),
-          production: Number(selectedRow.production || 0),
-          returns: Number(selectedRow.returns || 0),
-          dispatch: Number(selectedRow.dispatch || 0),
-        }));
-      }
+      syncFormFromRows(nextRows);
 
       const sourceDate = stockResponse.data?.sourceDate;
       flash(
@@ -427,9 +521,25 @@ function App() {
     }
   }
 
+  function syncFormFromRows(nextRows) {
+    const selectedProduct = formProductRef.current || productsRef.current[0];
+    const selectedRow = nextRows.find((r) => r.product === selectedProduct);
+    if (selectedRow) {
+      setForm((current) => ({
+        ...current,
+        product: selectedProduct,
+        opening: Number(selectedRow.opening || 0),
+        production: Number(selectedRow.production || 0),
+        returns: Number(selectedRow.returns || 0),
+        dispatch: Number(selectedRow.dispatch || 0),
+      }));
+    }
+  }
+
+  // After login + products ready, load today's report / opening stock once
   useEffect(() => {
     if (user && products.length) {
-      loadDate(date, admin ? viewedOwnerId : undefined);
+      loadDate(dateRef.current, admin ? viewedOwnerIdRef.current : undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, products]);
@@ -445,18 +555,7 @@ function App() {
         (p) => r.data.rows.find((x) => x.product === p) || blank(p)
       );
       setRows(savedRows);
-
-      const selectedProduct = form.product || products[0];
-      const selectedRow = savedRows.find((row) => row.product === selectedProduct);
-      if (selectedRow) {
-        setForm((current) => ({
-          ...current,
-          opening: Number(selectedRow.opening || 0),
-          production: Number(selectedRow.production || 0),
-          returns: Number(selectedRow.returns || 0),
-          dispatch: Number(selectedRow.dispatch || 0),
-        }));
-      }
+      syncFormFromRows(savedRows);
 
       const ownerKey = admin && viewedOwnerId ? viewedOwnerId : user?.id;
 
@@ -624,7 +723,10 @@ function App() {
 
           flash("Report deleted.");
         } catch (err) {
-          flash(err.response?.data?.error || "Could not delete report.", "error");
+          flash(
+            err.response?.data?.error || "Could not delete report.",
+            "error"
+          );
         } finally {
           setConfirmState(null);
         }
@@ -706,6 +808,11 @@ function App() {
     [rows]
   );
 
+  /* ---------- Auth boot: never flash login while token is checked ---------- */
+  if (authChecking) {
+    return <PageLoader text="Checking session…" />;
+  }
+
   /* ---------------- LOGIN ---------------- */
   if (!user) {
     return (
@@ -766,6 +873,13 @@ function App() {
   /* ---------------- MAIN ---------------- */
   return (
     <main className="container">
+      {loading && (
+        <div className="inline-loader" aria-live="polite">
+          <div className="spinner small" />
+          <span>Loading report…</span>
+        </div>
+      )}
+
       <header className="header">
         <div className="brand">
           <div className="logo">DPR</div>
@@ -792,6 +906,7 @@ function App() {
           <button
             className="btn"
             onClick={() => loadDate(date, admin ? viewedOwnerId : undefined)}
+            disabled={loading}
           >
             Load date
           </button>
@@ -803,7 +918,7 @@ function App() {
           Signed in as <b>{user.username}</b> ·{" "}
           <b>{user.role.toUpperCase()}</b>
         </span>
-        <button className="btn" onClick={refresh}>
+        <button className="btn" onClick={refresh} disabled={loading}>
           Refresh
         </button>
         <button className="danger" onClick={doLogout}>
@@ -1238,11 +1353,15 @@ function App() {
 
                   <tr className="total">
                     <td>{g.name} total</td>
-                    {["opening", "production", "returns", "dispatch", "closing"].map(
-                      (k) => (
-                        <td key={k}>{fmt(sum(g.rows)[k])}</td>
-                      )
-                    )}
+                    {[
+                      "opening",
+                      "production",
+                      "returns",
+                      "dispatch",
+                      "closing",
+                    ].map((k) => (
+                      <td key={k}>{fmt(sum(g.rows)[k])}</td>
+                    ))}
                     <td />
                   </tr>
                 </React.Fragment>
